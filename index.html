@@ -91,7 +91,7 @@
       <div class="flex flex-wrap items-center gap-2 mb-3">
         <input id="aiSym" type="text" value="RELIANCE" class="bg-[#0d1117] border border-[#242b3d] rounded-md px-2.5 py-1 text-xs text-white w-32 outline-none" />
         <select id="aiTf" class="bg-[#0d1117] border border-[#242b3d] rounded-md px-2 py-1 text-xs text-white">
-          <option value="5m" selected>5m</option><option value="15m">15m</option><option value="1h">1h</option><option value="1d">1D</option>
+          <option value="1m">1m</option><option value="5m" selected>5m</option><option value="15m">15m</option><option value="1h">1h</option><option value="1d">1D</option>
         </select>
         <button id="aiRun" class="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">Analyze</button>
         <span id="aiStatus" class="text-[11px] text-slate-400"></span>
@@ -315,6 +315,16 @@
 
     const AI_API = 'https://hdkskj.app.n8n.cloud/webhook/indiapulse-analyze';
     const esc = v => String(v == null ? '-' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const actOf = sc => sc >= 20 ? {label:'BUY', cls:'text-emerald-400'} : sc <= -20 ? {label:'SELL', cls:'text-red-400'} : {label:'HOLD', cls:'text-amber-300'};
+    async function loadMtf(sym) {
+      const box = document.getElementById('aiMtf'); if (!box) return;
+      const tfs = [['1m','1 min'],['5m','5 min'],['1h','1 hour']];
+      const res = await Promise.all(tfs.map(async ([tf, nm]) => {
+        try { const r = await fetch(AI_API + '?symbol=' + encodeURIComponent(sym) + '&timeframe=' + tf); const d = await r.json(); if (!r.ok || d.error) throw 0; const a = actOf(d.signal.score); return '<div><div class="text-slate-400">' + nm + '</div><div class="' + a.cls + ' font-bold text-sm">' + a.label + '</div><div class="text-[10px] text-slate-500">' + esc(d.signal.score) + '</div></div>'; }
+        catch (e) { return '<div><div class="text-slate-400">' + nm + '</div><div class="text-slate-500">n/a</div></div>'; }
+      }));
+      box.innerHTML = res.join('');
+    }
     async function runAI() {
       const sym = document.getElementById('aiSym').value.trim();
       const tf = document.getElementById('aiTf').value;
@@ -327,12 +337,13 @@
         const d = await r.json();
         if (!r.ok || d.error) throw new Error(d.error || ('HTTP ' + r.status));
         const i = d.indicators, l = d.levels, p = d.price, sg = d.signal;
-        const col = sg.score >= 60 ? 'text-emerald-400' : sg.score <= 40 ? 'text-red-400' : 'text-amber-300';
+        const act = actOf(sg.score); const col = act.cls;
         const row = (k, v) => '<div class="flex justify-between py-0.5 border-b border-[#242b3d]"><span class="text-slate-400">' + k + '</span><span class="text-white">' + esc(v) + '</span></div>';
         out.innerHTML =
           '<div class="mb-3"><div class="text-base font-bold text-white">' + esc(d.symbol) + ' <span class="text-slate-400 text-xs">' + esc(d.exchange) + ' / ' + esc(d.timeframe) + '</span></div>' +
           '<div class="text-lg text-white">Rs ' + esc(p.ltp) + ' <span class="text-xs text-slate-400">(' + esc(p.change_pct) + '%)</span></div>' +
-          '<div class="' + col + ' font-semibold">' + esc(sg.bias) + ' - score ' + esc(sg.score) + '/100</div></div>' +
+          '<div class="' + col + ' text-xl font-bold">' + act.label + '</div><div class="' + col + ' text-xs">' + esc(sg.bias) + ' - score ' + esc(sg.score) + ' (scale -100 to +100)</div></div>' +
+          '<div class="mb-3 p-2 rounded bg-[#0d1117] border border-[#242b3d]"><div class="font-semibold text-white mb-1">Multi-timeframe signals</div><div id="aiMtf" class="grid grid-cols-3 gap-2 text-center">Loading...</div></div>' +
           '<div class="mb-3 p-2 rounded bg-[#0d1117] border border-[#242b3d]">' + esc(d.ai_summary) + '</div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3"><div><div class="font-semibold text-white mb-1">Indicators</div>' +
           row('EMA 9/20/50/200', [i.ema9, i.ema20, i.ema50, i.ema200].join(' / ')) + row('RSI 14', i.rsi14) +
@@ -342,6 +353,7 @@
           '<div class="mb-3"><div class="font-semibold text-white mb-1">News</div>' + ((d.news || []).map(n => '<div class="py-0.5">' + esc(n.title) + ' <span class="text-slate-500">' + esc(n.publisher) + '</span></div>').join('') || 'No headlines.') + '</div>' +
           '<div class="text-[10px] text-slate-500">' + esc(d.meta.data_source) + ' - delayed. ' + esc(d.meta.disclaimer) + '</div>';
         st.textContent = 'Updated ' + (d.meta.updated_at_ist || '');
+        loadMtf(sym);
       } catch (e) {
         st.textContent = '';
         out.innerHTML = '<span class="text-red-400">Could not load analysis: ' + esc(e.message) + '</span>';
