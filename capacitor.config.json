@@ -1,0 +1,9 @@
+{
+  "appId": "com.indiapulse.live",
+  "appName": "IndiaPulse Live",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}
