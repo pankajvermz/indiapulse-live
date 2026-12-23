@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IndiaPulse Live — Official TradingView Embedded Screener</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { margin: 0; font-family: 'Inter', -apple-system, sans-serif; background: #0d1117; color: #e2e8f0; }
+    .tv-box { background: #131722; border: 1px solid #242b3d; border-radius: 10px; overflow: hidden; }
+    .sym-btn.active { background: #2962ff; color: #fff; border-color: #2962ff; }
+    .tab-btn.active { background: #2962ff; color: #fff; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Controls & Honesty Bar -->
+  <header class="bg-[#131722] border-b border-[#242b3d] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <div class="w-7 h-7 rounded bg-blue-600 flex items-center justify-center font-bold text-white text-xs">IP</div>
+      <div>
+        <h1 class="text-sm font-bold text-white leading-tight">IndiaPulse Live <span class="text-[10px] font-normal text-emerald-400 ml-1">● TradingView Live Widgets</span></h1>
+        <p class="text-[10px] text-slate-400">No download · Loads fresh data directly from TradingView each time you open it (BSE/NSE licensing may delay some ticks).</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <div class="flex bg-[#0d1117] p-0.5 rounded-lg border border-[#242b3d] text-xs font-medium">
+        <button data-view="chart" class="tab-btn active px-3 py-1 rounded-md text-slate-200 transition">Chart & Gauge</button>
+        <button data-view="screener" class="tab-btn px-3 py-1 rounded-md text-slate-400 hover:text-white transition">India Screener</button>
+      </div>
+      <form id="customForm" class="flex items-center gap-1">
+        <input id="customSym" type="text" placeholder="e.g. BSE:TATAMOTORS" class="bg-[#0d1117] border border-[#242b3d] focus:border-blue-500 rounded-md px-2.5 py-1 text-xs text-white w-36 sm:w-44 outline-none" />
+        <button type="submit" class="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">Load</button>
+      </form>
+    </div>
+  </header>
+
+  <!-- Live TradingView Ticker Tape -->
+  <div id="tickerTapeMount" class="w-full border-b border-[#242b3d] bg-[#131722] min-h-[46px]"></div>
+
+  <!-- Quick Indian Stock Selector Pills -->
+  <div class="px-3 py-2 bg-[#0f131c] border-b border-[#242b3d] flex items-center gap-1.5 overflow-x-auto">
+    <span class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mr-1 shrink-0">Watchlist:</span>
+    <div id="symPills" class="flex items-center gap-1.5"></div>
+    <span class="ml-auto text-[10px] text-slate-500 shrink-0 hidden md:inline">Interval:</span>
+    <div id="tfPills" class="hidden md:flex items-center gap-1 shrink-0">
+      <button data-tf="1" class="tf-btn px-2 py-0.5 rounded text-[11px] border border-[#242b3d] text-slate-300 hover:bg-slate-800">1m</button>
+      <button data-tf="5" class="tf-btn active px-2 py-0.5 rounded text-[11px] bg-blue-600 border border-blue-500 text-white">5m</button>
+      <button data-tf="60" class="tf-btn px-2 py-0.5 rounded text-[11px] border border-[#242b3d] text-slate-300 hover:bg-slate-800">1h</button>
+      <button data-tf="D" class="tf-btn px-2 py-0.5 rounded text-[11px] border border-[#242b3d] text-slate-300 hover:bg-slate-800">1D</button>
+    </div>
+  </div>
+
+  <!-- VIEW 1: Live Chart + Technical Analysis Gauge + News -->
+  <main id="viewChart" class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2.5 max-w-[1680px] w-full mx-auto">
+
+    <section class="lg:col-span-8 flex flex-col gap-2.5 min-w-0">
+      <div id="symbolInfoMount" class="tv-box min-h-[120px]"></div>
+      <div id="advancedChartMount" class="tv-box h-[520px] sm:h-[580px]"></div>
+    </section>
+
+    <aside class="lg:col-span-4 flex flex-col gap-2.5 min-w-0">
+      <div class="tv-box">
+        <div class="px-3 py-2 border-b border-[#242b3d] flex items-center justify-between">
+          <span class="text-xs font-semibold text-white">Live Technical Buy / Sell Rating</span>
+          <span id="activeBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-medium">BSE:RELIANCE</span>
+        </div>
+        <div id="techGaugeMount" class="h-[395px]"></div>
+      </div>
+
+      <div class="tv-box flex-1 min-h-[300px]">
+        <div class="px-3 py-2 border-b border-[#242b3d]">
+          <span class="text-xs font-semibold text-white">Live Market News & Stories</span>
+        </div>
+        <div id="newsMount" class="h-[320px]"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- VIEW 2: Full Live India Stock Screener -->
+  <section id="viewScreener" class="hidden flex-1 p-2.5 max-w-[1680px] w-full mx-auto">
+    <div id="screenerMount" class="tv-box h-[720px]"></div>
+  </section>
+
+  <!-- Footer Note -->
+  <footer class="px-3 py-2 text-center text-[10px] text-slate-500 border-t border-[#242b3d] bg-[#0f131c]">
+    Live charts, gauges, screener, and headlines are powered by official TradingView embeddable widgets. Educational analysis only — not financial advice, and no indicator guarantees future stock prices.
+  </footer>
+
+  <script>
+    const WATCHLIST = [
+      { sym: 'BSE:SENSEX', label: 'SENSEX' },
+      { sym: 'BSE:RELIANCE', label: 'RELIANCE' },
+      { sym: 'BSE:TCS', label: 'TCS' },
+      { sym: 'BSE:HDFCBANK', label: 'HDFCBANK' },
+      { sym: 'BSE:INFY', label: 'INFY' },
+      { sym: 'BSE:SBIN', label: 'SBIN' },
+      { sym: 'BSE:ICICIBANK', label: 'ICICIBANK' },
+      { sym: 'BSE:BHARTIARTL', label: 'BHARTIARTL' },
+      { sym: 'BSE:ITC', label: 'ITC' },
+      { sym: 'BSE:LT', label: 'LT' }
+    ];
+
+    let activeSym = 'BSE:RELIANCE';
+    let activeTf = '5';
+    let screenerLoaded = false;
+
+    function mountTVWidget(containerId, scriptUrl, config) {
+      const mount = document.getElementById(containerId);
+      mount.innerHTML = '';
+      const wrapper = document.createElement('div');
+      wrapper.className = 'tradingview-widget-container';
+      wrapper.style.height = '100%';
+      wrapper.style.width = '100%';
+
+      const inner = document.createElement('div');
+      inner.className = 'tradingview-widget-container__widget';
+      inner.style.height = '100%';
+      inner.style.width = '100%';
+      wrapper.appendChild(inner);
+
+      const script = document.createElement('script');
+      script.type = 'text/javascript';
+      script.src = scriptUrl;
+      script.async = true;
+      script.textContent = JSON.stringify(config);
+      wrapper.appendChild(script);
+
+      mount.appendChild(wrapper);
+    }
+
+    function renderTickerTape() {
+      mountTVWidget(
+        'tickerTapeMount',
+        'https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js',
+        {
+          symbols: [
+            { proName: 'BSE:SENSEX', title: 'SENSEX' },
+            { proName: 'BSE:RELIANCE', title: 'RELIANCE' },
+            { proName: 'BSE:TCS', title: 'TCS' },
+            { proName: 'BSE:HDFCBANK', title: 'HDFCBANK' },
+            { proName: 'BSE:INFY', title: 'INFY' },
+            { proName: 'BSE:SBIN', title: 'SBIN' },
+            { proName: 'FX_IDC:USDINR', title: 'USD/INR' },
+            { proName: 'FOREXCOM:DJI', title: 'DOW JONES' },
+            { proName: 'FOREXCOM:NSXUSD', title: 'NASDAQ 100' },
+            { proName: 'TVC:GOLD', title: 'GOLD' }
+          ],
+          showSymbolLogo: true,
+          isTransparent: true,
+          displayMode: 'adaptive',
+          colorTheme: 'dark',
+          locale: 'in'
+        }
+      );
+    }
+
+    function renderActiveSymbolWidgets() {
+      document.getElementById('activeBadge').textContent = activeSym;
+
+      mountTVWidget(
+        'symbolInfoMount',
+        'https://s3.tradingview.com/external-embedding/embed-widget-symbol-info.js',
+        {
+          symbol: activeSym,
+          width: '100%',
+          isTransparent: true,
+          colorTheme: 'dark',
+          locale: 'in'
+        }
+      );
+
+      mountTVWidget(
+        'advancedChartMount',
+        'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js',
+        {
+          autosize: true,
+          symbol: activeSym,
+          interval: activeTf,
+          timezone: 'Asia/Kolkata',
+          theme: 'dark',
+          style: '1',
+          locale: 'in',
+          enable_publishing: false,
+          allow_symbol_change: true,
+          withdateranges: true,
+          hide_side_toolbar: false,
+          studies: ['STD;EMA', 'STD;RSI', 'STD;MACD'],
+          support_host: 'https://www.tradingview.com'
+        }
+      );
+
+      const tvInterval = activeTf === 'D' ? '1D' : activeTf === '60' ? '1h' : activeTf === '5' ? '5m' : '1m';
+      mountTVWidget(
+        'techGaugeMount',
+        'https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js',
+        {
+          interval: tvInterval,
+          width: '100%',
+          isTransparent: true,
+          height: '100%',
+          symbol: activeSym,
+          showIntervalTabs: true,
+          displayMode: 'single',
+          locale: 'in',
+          colorTheme: 'dark'
+        }
+      );
+
+      mountTVWidget(
+        'newsMount',
+        'https://s3.tradingview.com/external-embedding/embed-widget-timeline.js',
+        {
+          feedMode: 'symbol',
+          symbol: activeSym,
+          isTransparent: true,
+          displayMode: 'regular',
+          width: '100%',
+          height: '100%',
+          colorTheme: 'dark',
+          locale: 'in'
+        }
+      );
+
+      renderSymPills();
+    }
+
+    function renderScreenerOnce() {
+      if (screenerLoaded) return;
+      screenerLoaded = true;
+      mountTVWidget(
+        'screenerMount',
+        'https://s3.tradingview.com/external-embedding/embed-widget-screener.js',
+        {
+          width: '100%',
+          height: '100%',
+          defaultColumn: 'overview',
+          defaultScreen: 'most_capitalized',
+          market: 'india',
+          showToolbar: true,
+          colorTheme: 'dark',
+          locale: 'in',
+          isTransparent: true
+        }
+      );
+    }
+
+    function renderSymPills() {
+      const box = document.getElementById('symPills');
+      box.innerHTML = WATCHLIST.map(w => `
+        <button data-sym="${w.sym}" class="sym-btn shrink-0 px-2.5 py-1 rounded text-[11px] font-medium border border-[#242b3d] text-slate-300 hover:bg-slate-800 transition ${w.sym === activeSym ? 'active' : ''}">${w.label}</button>
+      `).join('');
+      box.querySelectorAll('.sym-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeSym = btn.dataset.sym;
+          renderActiveSymbolWidgets();
+        });
+      });
+    }
+
+    document.querySelectorAll('.tf-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tf-btn').forEach(b => {
+          b.className = 'tf-btn px-2 py-0.5 rounded text-[11px] border border-[#242b3d] text-slate-300 hover:bg-slate-800';
+        });
+        btn.className = 'tf-btn active px-2 py-0.5 rounded text-[11px] bg-blue-600 border border-blue-500 text-white';
+        activeTf = btn.dataset.tf;
+        renderActiveSymbolWidgets();
+      });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('active');
+          b.classList.add('text-slate-400');
+        });
+        btn.classList.add('active');
+        btn.classList.remove('text-slate-400');
+        const isScreener = btn.dataset.view === 'screener';
+        document.getElementById('viewChart').classList.toggle('hidden', isScreener);
+        document.getElementById('viewScreener').classList.toggle('hidden', !isScreener);
+        if (isScreener) renderScreenerOnce();
+      });
+    });
+
+    document.getElementById('customForm').addEventListener('submit', e => {
+      e.preventDefault();
+      let val = document.getElementById('customSym').value.trim().toUpperCase();
+      if (!val) return;
+      if (!val.includes(':')) val = 'BSE:' + val;
+      activeSym = val;
+      renderActiveSymbolWidgets();
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderTickerTape();
+      renderActiveSymbolWidgets();
+    });
+  </script>
+</body>
+</html>
