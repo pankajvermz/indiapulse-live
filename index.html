@@ -29,6 +29,7 @@
       <div class="flex bg-[#0d1117] p-0.5 rounded-lg border border-[#242b3d] text-xs font-medium">
         <button data-view="chart" class="tab-btn active px-3 py-1 rounded-md text-slate-200 transition">Chart & Gauge</button>
         <button data-view="screener" class="tab-btn px-3 py-1 rounded-md text-slate-400 hover:text-white transition">India Screener</button>
+        <button data-view="ai" class="tab-btn px-3 py-1 rounded-md text-slate-400 hover:text-white transition">AI Analysis</button>
       </div>
       <form id="customForm" class="flex items-center gap-1">
         <input id="customSym" type="text" placeholder="e.g. BSE:TATAMOTORS" class="bg-[#0d1117] border border-[#242b3d] focus:border-blue-500 rounded-md px-2.5 py-1 text-xs text-white w-36 sm:w-44 outline-none" />
@@ -82,6 +83,21 @@
   <!-- VIEW 2: Full Live India Stock Screener -->
   <section id="viewScreener" class="hidden flex-1 p-2.5 max-w-[1680px] w-full mx-auto">
     <div id="screenerMount" class="tv-box h-[720px]"></div>
+  </section>
+
+  <!-- VIEW 3: AI Analysis (n8n backend, rule-based) -->
+  <section id="viewAI" class="hidden flex-1 p-2.5 max-w-[900px] w-full mx-auto">
+    <div class="tv-box p-3">
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <input id="aiSym" type="text" value="RELIANCE" class="bg-[#0d1117] border border-[#242b3d] rounded-md px-2.5 py-1 text-xs text-white w-32 outline-none" />
+        <select id="aiTf" class="bg-[#0d1117] border border-[#242b3d] rounded-md px-2 py-1 text-xs text-white">
+          <option value="5m" selected>5m</option><option value="15m">15m</option><option value="1h">1h</option><option value="1d">1D</option>
+        </select>
+        <button id="aiRun" class="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">Analyze</button>
+        <span id="aiStatus" class="text-[11px] text-slate-400"></span>
+      </div>
+      <div id="aiOut" class="text-xs text-slate-300">Enter an NSE symbol and tap Analyze.</div>
+    </div>
   </section>
 
   <!-- Footer Note -->
@@ -279,10 +295,12 @@
         });
         btn.classList.add('active');
         btn.classList.remove('text-slate-400');
-        const isScreener = btn.dataset.view === 'screener';
-        document.getElementById('viewChart').classList.toggle('hidden', isScreener);
-        document.getElementById('viewScreener').classList.toggle('hidden', !isScreener);
-        if (isScreener) renderScreenerOnce();
+        const v = btn.dataset.view;
+        document.getElementById('viewChart').classList.toggle('hidden', v !== 'chart');
+        document.getElementById('viewScreener').classList.toggle('hidden', v !== 'screener');
+        document.getElementById('viewAI').classList.toggle('hidden', v !== 'ai');
+        if (v === 'screener') renderScreenerOnce();
+        if (v === 'ai') runAI();
       });
     });
 
@@ -294,6 +312,42 @@
       activeSym = val;
       renderActiveSymbolWidgets();
     });
+
+    const AI_API = 'https://hdkskj.app.n8n.cloud/webhook/indiapulse-analyze';
+    const esc = v => String(v == null ? '-' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    async function runAI() {
+      const sym = document.getElementById('aiSym').value.trim();
+      const tf = document.getElementById('aiTf').value;
+      const st = document.getElementById('aiStatus');
+      const out = document.getElementById('aiOut');
+      if (!sym) return;
+      st.textContent = 'Loading...';
+      try {
+        const r = await fetch(AI_API + '?symbol=' + encodeURIComponent(sym) + '&timeframe=' + encodeURIComponent(tf));
+        const d = await r.json();
+        if (!r.ok || d.error) throw new Error(d.error || ('HTTP ' + r.status));
+        const i = d.indicators, l = d.levels, p = d.price, sg = d.signal;
+        const col = sg.score >= 60 ? 'text-emerald-400' : sg.score <= 40 ? 'text-red-400' : 'text-amber-300';
+        const row = (k, v) => '<div class="flex justify-between py-0.5 border-b border-[#242b3d]"><span class="text-slate-400">' + k + '</span><span class="text-white">' + esc(v) + '</span></div>';
+        out.innerHTML =
+          '<div class="mb-3"><div class="text-base font-bold text-white">' + esc(d.symbol) + ' <span class="text-slate-400 text-xs">' + esc(d.exchange) + ' / ' + esc(d.timeframe) + '</span></div>' +
+          '<div class="text-lg text-white">Rs ' + esc(p.ltp) + ' <span class="text-xs text-slate-400">(' + esc(p.change_pct) + '%)</span></div>' +
+          '<div class="' + col + ' font-semibold">' + esc(sg.bias) + ' - score ' + esc(sg.score) + '/100</div></div>' +
+          '<div class="mb-3 p-2 rounded bg-[#0d1117] border border-[#242b3d]">' + esc(d.ai_summary) + '</div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3"><div><div class="font-semibold text-white mb-1">Indicators</div>' +
+          row('EMA 9/20/50/200', [i.ema9, i.ema20, i.ema50, i.ema200].join(' / ')) + row('RSI 14', i.rsi14) +
+          row('MACD hist', i.macd.histogram) + row('VWAP', i.vwap) + row('ATR 14', i.atr14) + row('Supertrend', i.supertrend.direction) + '</div>' +
+          '<div><div class="font-semibold text-white mb-1">Levels</div>' + row('R2', l.r2) + row('R1', l.r1) + row('Pivot', l.pivot) + row('S1', l.s1) + row('S2', l.s2) + '</div></div>' +
+          '<div class="mb-3"><div class="font-semibold text-white mb-1">Why this score</div><ul class="list-disc pl-4 space-y-0.5">' + sg.reasons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
+          '<div class="mb-3"><div class="font-semibold text-white mb-1">News</div>' + ((d.news || []).map(n => '<div class="py-0.5">' + esc(n.title) + ' <span class="text-slate-500">' + esc(n.publisher) + '</span></div>').join('') || 'No headlines.') + '</div>' +
+          '<div class="text-[10px] text-slate-500">' + esc(d.meta.data_source) + ' - delayed. ' + esc(d.meta.disclaimer) + '</div>';
+        st.textContent = 'Updated ' + (d.meta.updated_at_ist || '');
+      } catch (e) {
+        st.textContent = '';
+        out.innerHTML = '<span class="text-red-400">Could not load analysis: ' + esc(e.message) + '</span>';
+      }
+    }
+    document.getElementById('aiRun').addEventListener('click', runAI);
 
     window.addEventListener('DOMContentLoaded', () => {
       renderTickerTape();
